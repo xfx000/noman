@@ -16,6 +16,21 @@ server:
   port: 8080
 
 qiqi:
+  a2a:
+    enabled: ${QIQI_A2A_ENABLED:false}
+    name: ${QIQI_A2A_NAME:qiqi-data-agent}
+    public-url: ${QIQI_A2A_PUBLIC_URL:}
+    wat:
+      base-url: ${QIQI_WAT_BASE_URL:}
+      platform-id: ${QIQI_WAT_PLATFORM_ID:}
+      platform-key: ${QIQI_WAT_PLATFORM_KEY:}
+      trusted-agent-ids: ${QIQI_A2A_TRUSTED_AGENT_IDS:}
+      # user-mappings must be configured explicitly for differing enterprise/local usernames.
+    nacos:
+      enabled: ${QIQI_A2A_NACOS_ENABLED:false}
+      server-addr: ${QIQI_NACOS_SERVER_ADDR:nacos-ai.qiyi.domain:8848}
+      identity-id: ${QIQI_A2A_IDENTITY_ID:}
+      identity-secret: ${QIQI_A2A_IDENTITY_SECRET:}
   storage:
     directory: ${QIQI_STORAGE_DIR:.qiqi}
   web-search:

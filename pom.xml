@@ -19,11 +19,30 @@
     <properties>
         <java.version>21</java.version>
         <agentscope.version>2.0.3</agentscope.version>
+        <agentscope-a2a.version>2.0.1</agentscope-a2a.version>
         <jsqlparser.version>5.1</jsqlparser.version>
         <poi.version>5.5.1</poi.version>
     </properties>
 
+    <repositories>
+        <repository>
+            <id>iqiyi-cloudservice</id>
+            <url>http://jfrog.cloud.qiyi.domain/iqiyi-maven-cloudservice</url>
+            <snapshots><enabled>false</enabled></snapshots>
+        </repository>
+    </repositories>
+
     <dependencies>
+        <dependency>
+            <groupId>com.middleware.agent</groupId>
+            <artifactId>agentscope-a2a-server</artifactId>
+            <version>${agentscope-a2a.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.middleware.agent</groupId>
+            <artifactId>agentscope-a2a-nacos</artifactId>
+            <version>${agentscope-a2a.version}</version>
+        </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-webflux</artifactId>

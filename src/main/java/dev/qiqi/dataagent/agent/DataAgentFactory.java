@@ -126,6 +126,8 @@ public class DataAgentFactory {
         return model != null;
     }
 
+    public AgentStateStore stateStore() { return stateStore; }
+
     public ReActAgent create(UserIdentity identity, boolean online) {
         return create(identity, online, AnalysisMode.AUTO);
     }
@@ -180,6 +182,7 @@ public class DataAgentFactory {
                 .maxIters(properties.model().maxIterations())
                 .middleware(new ToolArgumentContent())
                 .stateStore(stateStore)
+                .enablePendingToolRecovery(true)
                 .build();
     }
 }
