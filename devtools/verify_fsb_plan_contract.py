@@ -14,6 +14,7 @@ handoff = namespace["parse_handoff"](task_id=pause["taskId"], context_id=pause["
     metadata=pause["status"]["message"]["metadata"], resume_token="local-contract-test-token")
 public = namespace["hitl_public_view"](handoff)
 prompt = public["tools"][0]["display_prompt"]
+assert "\n\n" in prompt and "\n- " in prompt, "Plan paragraphs and lists must survive the A2A/FSB handoff"
 for value in ["销售分析", "收入", "sales", "销售趋势", "按月比较", "趋势图", "折线图"]:
     assert value in prompt, f"Missing public plan detail: {value}"
 assert "resume_token" not in json.dumps(public)

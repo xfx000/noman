@@ -2,6 +2,8 @@ package dev.qiqi.dataagent.chart;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import dev.qiqi.dataagent.tool.ExecuteSqlAgentTool;
+import dev.qiqi.dataagent.plan.AnalysisPlan;
+import dev.qiqi.dataagent.plan.AnalysisPlanGate;
 import dev.qiqi.dataagent.web.AgentEventMapper;
 import io.agentscope.core.ReActAgent;
 import io.agentscope.core.agent.RuntimeContext;
@@ -27,7 +29,9 @@ import java.util.concurrent.atomic.AtomicReference;
 import static org.assertj.core.api.Assertions.*;
 
 /** Opt-in: a real mcp-echarts server and the real AgentScope loop, with deterministic model decisions. */
-@SpringBootTest(properties = {"qiqi.chart.enabled=true", "qiqi.chart.mcp-url=${QIQI_CHART_TEST_URL:http://localhost:3334/mcp}"})
+@SpringBootTest(properties = {"qiqi.chart.enabled=true", "qiqi.chart.mcp-url=${QIQI_CHART_TEST_URL:http://localhost:3334/mcp}",
+        "qiqi.storage.directory=target/chart-integration/workspace", "qiqi.a2a.enabled=false",
+        "qiqi.langfuse.enabled=false"})
 @EnabledIfEnvironmentVariable(named = "QIQI_LIVE_CHART_TEST", matches = "true")
 class ChartMcpLiveTest {
     @Autowired ExecuteSqlAgentTool executeSql;
@@ -35,8 +39,12 @@ class ChartMcpLiveTest {
     @Autowired ChartArtifactStore artifacts;
     @Autowired ObjectMapper json;
     @Autowired AgentEventMapper events;
+    @Autowired AnalysisPlanGate plans;
 
-    @Test void realQueryAndMcpProduceAllThreeChartsInAgentStream() throws Exception {
+    @Test void realQueryAndMcpProduceAllFourChartsInAgentStream() throws Exception {
+        String session = "chart-live-" + java.util.UUID.randomUUID();
+        plans.accept("1", session, AnalysisPlan.fromInput(Map.of("metrics", List.of("收入"),
+                "tables", List.of("sales_order"), "outputs", List.of("chart"))));
         Toolkit toolkit = new Toolkit();
         toolkit.registerAgentTool(executeSql);
         toolkit.registerAgentTool(charts);
@@ -55,10 +63,10 @@ class ChartMcpLiveTest {
                     try { queryId.set(json.readTree(((TextBlock) result.getOutput().getFirst()).getText()).get("queryId").asText()); }
                     catch (Exception e) { throw new AssertionError(e); }
                 }
-                if (step <= 3) return invoke("generate_chart", Map.of("queryId",queryId.get(),"type",List.of("bar","line","pie").get(step-1),
+                if (step <= 4) return invoke("generate_chart", Map.of("queryId",queryId.get(),"type",List.of("bar","line","pie","horizontal_bar").get(step-1),
                         "categoryColumn","department","valueColumn","revenue","title","各部门已付款收入"),step);
                 return Flux.just(ChatResponse.builder().id("answer").finishReason("stop")
-                        .content(List.of(TextBlock.builder().text("已按查询证据生成三种图表。北区 27,200，南区 24,800；queryId=" + queryId.get()).build())).build());
+                        .content(List.of(TextBlock.builder().text("已按查询证据生成四种图表；queryId=" + queryId.get()).build())).build());
             }
             private Flux<ChatResponse> invoke(String name, Map<String,Object> args, int step) {
                 try {
@@ -68,13 +76,13 @@ class ChartMcpLiveTest {
             }
         };
         var agent = ReActAgent.builder().name("chart-test").model(decisions).toolkit(toolkit)
-                .enableMetaTool(false).maxIters(6).stateStore(new InMemoryAgentStateStore()).build();
-        var stream = agent.streamEvents(new UserMessage("用三种图表展示各部门收入"),
-                RuntimeContext.builder().userId("1").sessionId("chart-live-test").build())
-                .collectList().block(Duration.ofSeconds(100));
+                .enableMetaTool(false).maxIters(7).stateStore(new InMemoryAgentStateStore()).build();
+        var stream = agent.streamEvents(new UserMessage("用四种图表展示各部门收入"),
+                RuntimeContext.builder().userId("1").sessionId(session).build())
+                .collectList().block(Duration.ofSeconds(150));
         var completed = stream.stream().filter(ToolResultEndEvent.class::isInstance).map(ToolResultEndEvent.class::cast)
                 .filter(event -> "generate_chart".equals(event.getToolCallName())).toList();
-        assertThat(completed).hasSize(3).allSatisfy(event -> {
+        assertThat(completed).hasSize(4).allSatisfy(event -> {
             assertThat(event.getState()).isNotEqualTo(ToolResultState.ERROR);
             assertThat(event.getMetadata()).containsKey("chart");
         });
@@ -88,6 +96,6 @@ class ChartMcpLiveTest {
             Files.write(output.resolve(artifact.type() + ".png"), Base64.getDecoder().decode(artifact.source().split(",", 2)[1]));
         }
         json.writeValue(output.resolve("events.json").toFile(), stream.stream().map(events::map).toList());
-        assertThat(calls).hasValue(5);
+        assertThat(calls).hasValue(6);
     }
 }

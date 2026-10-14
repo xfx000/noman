@@ -16,16 +16,28 @@ server:
   port: 8080
 
 qiqi:
+  langfuse:
+    enabled: ${QIQI_LANGFUSE_ENABLED:false}
+    otlp-endpoint: ${QIQI_LANGFUSE_OTLP_ENDPOINT:https://cloud.langfuse.com/api/public/otel}
+    public-key: ${LANGFUSE_PUBLIC_KEY:}
+    secret-key: ${LANGFUSE_SECRET_KEY:}
   a2a:
     enabled: ${QIQI_A2A_ENABLED:false}
+    # Opt in only after the receiving FSB file channel has been deployed and verified.
+    report-files-enabled: ${QIQI_A2A_REPORT_FILES_ENABLED:false}
     name: ${QIQI_A2A_NAME:qiqi-data-agent}
     public-url: ${QIQI_A2A_PUBLIC_URL:}
+    identity:
+      # Still requires successful WAT verification AND membership in trusted-agent-ids below.
+      auto-provision-agent-ids: ${QIQI_A2A_AUTO_PROVISION_AGENT_IDS:fsb:0}
+      # Empty derives from the WAT base URL. Keep stable; never share between production and test issuers.
+      namespace: ${QIQI_A2A_IDENTITY_NAMESPACE:}
     wat:
       base-url: ${QIQI_WAT_BASE_URL:}
       platform-id: ${QIQI_WAT_PLATFORM_ID:}
       platform-key: ${QIQI_WAT_PLATFORM_KEY:}
       trusted-agent-ids: ${QIQI_A2A_TRUSTED_AGENT_IDS:}
-      # user-mappings must be configured explicitly for differing enterprise/local usernames.
+      # Legacy user-mappings apply only to callers NOT enabled for independent identity provisioning.
     nacos:
       enabled: ${QIQI_A2A_NACOS_ENABLED:false}
       server-addr: ${QIQI_NACOS_SERVER_ADDR:nacos-ai.qiyi.domain:8848}

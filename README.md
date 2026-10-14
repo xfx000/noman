@@ -135,7 +135,9 @@ qiqi:
 QIQI_LIVE_CHART_TEST=true QIQI_CHART_TEST_URL=http://localhost:3033/mcp mvn test
 ```
 
-它实际执行 H2 查询、运行 AgentScope 工具循环、调用 MCP 生成三种图片，并校验 SSE 图表元数据。普通 `mvn test` 不需要 MCP 服务。MinIO 链接的解析有单测，尚未做真实 MinIO 上传联调。
+它实际执行 H2 查询、运行 AgentScope 工具循环、调用 MCP 生成四种图片（含横向排名图），并校验 SSE 图表元数据。普通 `mvn test` 不需要 MCP 服务。MinIO 链接的解析有单测，尚未做真实 MinIO 上传联调。
+
+要验证模型会主动出图，而非仅验证绘图工具，可显式设置 `QIQI_LIVE_MODEL_CHART_TEST=true` 后运行 `mvn -Dtest=QiqiA2aModelChartLiveTest test`。该测试使用本机 local 模型配置和图表 MCP，消耗模型额度；只操作隔离 H2 演示库，关闭 A2A/Nacos/Langfuse。它发送“各部门订单量排名”，只批准该测试会话的分析计划，检查真实图表和 A2A Markdown 输出，结果保存在 `target/model-chart-integration/report.md`。普通测试不调用真实模型。
 
 下一阶段的现状与建议见 [增强路线讨论](docs/enhancement-roadmap.md)。
 
@@ -240,9 +242,20 @@ Agent 上下文使用 `JsonFileAgentStateStore`；重启后可继续最近已保
 | `QIQI_MODEL` | `qwen-plus` | 模型名 |
 | `QIQI_MAX_ITERATIONS` / `qiqi.model.max-iterations` | `40` | 单次 ReAct 最大迭代，上限 100；到达上限保留计划和证据 |
 | `QIQI_RUN_TIMEOUT` / `qiqi.model.run-timeout` | `10m` | 单次总时限，最大 30m；另保留 2m 无事件超时 |
+| `QIQI_LANGFUSE_ENABLED` | `false` | 将运行元数据导出到 Langfuse，需重启 |
+| `QIQI_LANGFUSE_OTLP_ENDPOINT` | `https://cloud.langfuse.com/api/public/otel` | OTLP/HTTP 基础地址；也可包含 `/v1/traces` |
+| `LANGFUSE_PUBLIC_KEY` / `LANGFUSE_SECRET_KEY` | 空 | Langfuse 项目 API 密钥，只放环境变量或被 Git 忽略的本地配置 |
 | `qiqi.query.max-rows` | `200` | 查询结果硬上限 |
 | `qiqi.query.timeout` | `10s` | JDBC 查询超时 |
 | `qiqi.exposed-tables` | 五张示例业务表 | Agent 可见表白名单 |
+
+Langfuse 开启后，Web 和 A2A 运行结束时导出 `qiqi.web.turn` / `qiqi.a2a.turn`，
+以及模型和工具的子观测。仅包含运行编号、来源、状态、耗时、模型/工具名和 Token 用量；
+不导出提问、回答、SQL、结果行、WAT 或用户身份。运行时导出失败只影响观测，
+不影响业务响应；非法 OTLP 地址会在启动时明确报错。
+在 IDEA 中使用 `local` profile 启动时，可把开关、OTLP 地址和项目密钥放进已忽略的
+`application-local.yml`。验收时去 Langfuse Traces 页面清除其他 Agent 的名称过滤，
+搜索 `qiqi.a2a.turn` 或 `qiqi.web.turn`。已有进程不会热加载这项配置，需要重启。
 
 接真实数据库时，覆盖 `spring.datasource.*`，关闭示例初始化，并维护表白名单：
 
@@ -308,6 +321,49 @@ Agent 自动评分和 BIRD 数据集评测暂不在当前范围；安全与功�
 ### 图表视觉增强
 
 图表支持 bar、horizontal_bar、line、pie；多系列折线可指定 seriesColumn，查询必须按分类和系列聚合，缺失点留空。页面使用本地 ECharts 6.0.0 交互展示，支持图例切换和较长趋势缩放；PNG、HTML 报告继续采用静态图片。旧图表没有 option 时沿用图片展示。
+
+### FSB 外部 A2A 回答展示
+
+Qiqi 的 A2A 回答使用标准文本/文件 Part 与已有 AgentScope `tool_use`/`tool_result` 扩展，不再发送私有 `qiqi.execution.v1` 快照或重复的 Markdown 工具进度。工具使用稳定的 toolCallId；最终 artifact 保留同 ID 的工具 Part 与公开正文，GetTask 可重建执行详情。FSB 需要适配 AgentScope 扩展才能显示折叠面板；不识别扩展的客户端仍可读取正文和文件。不新增客户端 hint、Agent 名称判断或外部私有展示协议。
+
+工具详情是公开摘要，不是原始完整日志：仅显示操作名称、真实返回状态，以及已知查数/文件/图表工具的 queryId、非负结果行数或受支持图表类型。未知工具不复制原参数/结果，原始 SQL、数据行、内部路径、任意元数据及隐藏思维不进入工具 Part。调用上限为 128 个。SDK 在 ToolCallEnd 时才发布 tool_use，不能据此声称得到了真实执行开始时间；缺失结果状态保持未知，running 不当成完成，失败/中断/拒绝不当成成功，取消/暂停/异常也不替未决工具推定成功。真实 SDK 合成回归为 `QiqiA2aNativeToolsWireTest`。
+
+确认计划按主题、时间范围、指标、维度、数据、统计约定、交付与步骤分段，不再拼成连续的分号长文。相同交付标题与细节合并，只去除完全重复的内容，不截掉独有口径；计划生成也使用短标题与必要步骤，不复制整段问题或凑交付数量。确认正文可通过 FSB 的 Markdown 渲染成列表，但当前 FSB 确认卡仍按普通文本折叠空白；卡片换行、折叠及正文/卡片重复展示须由 FSB 改善。原始计划输入、确认标识和权限门控保持不变。
+
+已成功生成的图表从当前用户的完整图表存储转换为 Mermaid 和证据表格，不依赖浏览器访问受保护的 `/api/charts`。支持柱状、横向柱状、折线、饼图；多系列拆图，有缺失点的系列只展示表格，不补零或跨缺失点连线。复杂标签使用编号映射到表格。图表 MCP 仍需启用且生成成功；旧的无 `option` 图表或读取失败会明确提示，保留已有报告。
+
+报告文件通道默认关闭：`qiqi.a2a.report-files-enabled=false`（环境变量 `QIQI_A2A_REPORT_FILES_ENABLED` 默认 `false`）。SDK 2.0.1 的任务读写本身不足以隔离委托用户，Qiqi 因此在进入 SDK 前执行下文的任务归属守卫，而不是仅依赖不同的本地 userId。报告开关仍需在 FSB 文件接收通道已发布、双方验收通过后显式开启；本地测试通过不代表生产已上线。
+
+显式启用的合成测试中，完成且有实际查数、文件分析、图表或查询证据的 A2A 分析，会随最终答案发送一份 `qiqi-report.md`：标准 A2A 1.0 文件 Part（`raw` 为 UTF-8 Markdown 的 Base64、`filename` 为 `qiqi-report.md`、`mediaType` 为 `text/markdown`）。文件仅使用已公开的最终结论、图表和证据，不重复工具面板，也不加入工具参数/结果或隐藏思维。保留原文字答案；问候、待确认、取消、失败或未完成分析不产生报告附件。每轮最多一份、最多 2 MiB，超限明确提示并保留完整文字，不截断报告。FSB 需启用外部 A2A 文件接收通道才能显示下载入口；不新增公开下载接口，也不放开 Qiqi 的 WAT 校验。
+
+SDK 2.0.1 不支持一般文件 DataBlock，因此 Qiqi 仅在 SDK 鉴权后将服务端签名的完整报告适配成文件 Part。仅最终 `append=false, lastChunk=true` artifact 或已完成 Task 快照携带附件，同一 artifactId 在流式和 GetTask 中保持一致；同步 SendMessage 的标准 Message 也携带附件，但沿用 SDK 不持久化该 Message 为 Task 的行为。内部签名字段不会透传给调用方，也不信任客户端提供的同名字段。普通测试可运行 `mvn -Dtest=QiqiA2aReportBridgeTest,QiqiA2aReportWireTest test`，使用纯合成数据；真实 SDK 协议 fixture 位于 `target/a2a-report-fixtures/`，用于 FSB 文件接收与快照去重契约测试。
+
+当前 SDK task 存储、任务归属索引及报告内部签名均属于同一进程，不能假定多实例共享或服务重启后仍可 GetTask 回放；未知/旧 task 拒绝访问。用户身份映射则独立持久化。启用独立身份后请在 FSB 新建会话，旧共享 admin 的历史和待确认任务不自动迁移。
+
+### FSB 用户独立身份与数据权限
+
+FSB 不需要改调用协议。Qiqi 先向可信身份服务校验 WAT，再检查 `trusted-agent-ids`，仅使用校验结果中的真实 `userId` 开通用户，不接受消息 metadata、前端用户名或传入的 `X-Qiqi-User` 指定身份。
+
+- `QIQI_A2A_AUTO_PROVISION_AGENT_IDS` 默认 `fsb:0`：只有配置在此处且也通过调用方白名单的 agent 才能自动开户。对应配置 `qiqi.a2a.identity.auto-provision-agent-ids`。
+- `QIQI_A2A_IDENTITY_NAMESPACE` 默认空：按 WAT 基础地址派生身份域。同一域内使用精确的 WAT `userId` 建立唯一绑定；生产与测试身份域必须不同。地址迁移时如需保留身份，应显式保持原身份域，不能随意换值。
+- 首次请求创建独立数字 ID 和内部用户名，默认 `data_scope=ALL`，表示全数据**只读分析**，不是系统管理员。SQL 只读、表白名单、确认计划等限制仍然生效，A2A 模式下设置接口仍禁止访问。
+- 自动开户的调用方不再使用旧 `user-mappings`，包括 `fsb:0:* -> admin` 和指向 demo 用户的单人映射；无需把所有 FSB 人员提前录入。其他未开启自动开户的可信调用方继续使用显式本地映射规则。
+- 后续登录复用同一身份，不会重新开通停用用户或把已限制的部门权限提升回 ALL。身份服务中的 `updateExternalAccess` 是内部管理入口，不新增公开的权限修改 API。
+- 会话、上传文件、图表、证据、报告、运行记录与 SQL 审计均使用独立本地 ID；`/api/meta` 在 A2A 模式只返回当前本人，不公开真实用户目录。旧共享 admin 数据保留原归属，不向每位新用户复制。
+
+外部身份保存在工作区的独立文件数据库（默认 `.qiqi/identity/`），不随默认演示业务 H2 内存库重建而换号；业务库中的 `app_user` 为查询审计保留受校验的镜像。备份、迁移时必须把身份目录与用户工作区作为一组保存，不要只删除/回滚身份库后继续复用旧用户文件。本实现仍为单机方案，不支持多个进程共享同一工作区；多副本应迁移到共享身份数据库和任务存储。
+
+A2A 任务访问同时检查服务器确定的主体与本地 ID；客户端 contextId 经用户命名空间隔离。`GetTask`、取消、订阅、已有 task 续跑不能访问他人的任务；无归属的旧任务不能凭 taskId 或 resumeToken 被认领。任务归属登记有效期为创建后 24 小时，同一进程最多保留 10,000 条，过期/满额拒绝而不回退为无校验。未提供安全实现的任务列表和推送配置接口拒绝调用，不通过它们绕开所有权检查。WAT 验证、任务归属判断在返回报告之前完成。
+
+关闭 A2A 后仍是本机演示模式，不是新的登录方式：原生接口只认可固定演示账号，不能通过 `X-Qiqi-User` 冒充持久化外部用户。演示账号尤其是旧共享 admin 的数据仍按原演示模式开放，不要把关闭 A2A 的演示服务公开部署。
+
+验收建议：用两个 FSB 测试账号分别新建会话，确认二者都能分析全部业务数据，但看不到对方上传文件/会话/任务；重启后用户 ID 不变，旧进程的 task 不支持直接回放。普通合成回归不访问真实身份服务或模型，可运行 `mvn -Dtest=QiqiA2aProvisioningTest,QiqiA2aIdentityIntegrationTest,ExternalIdentityServiceTest,QiqiA2aTaskAccessTest,QiqiA2aTaskIsolationWireTest,QiqiA2aReportWireTest test`。
+
+修改后需在 IDEA 重新编译并重启 Qiqi，沿用原来的 local profile、A2A/WAT 和图表配置。新建 FSB 会话，上传 `examples/fsb-upload-check.csv`，发送“按部门汇总订单量，输出表格和排名图”；确认计划后预期研发部为 120、产品部为 80，执行时有进度，完成及刷新后保留图表、queryId 和执行记录。拒绝计划时不得执行查数；文件通道沿用每轮最多 2 个、每个 2 MB 的 CSV/XLSX/XLS 限制。
+
+Windows / IDEA 验收图表时，确认 Environment variables 中已有 `QIQI_CHART_ENABLED=true;QIQI_CHART_MCP_URL=http://localhost:3033/mcp`，并在独立终端运行上文的 `npx -y mcp-echarts@0.7.1 -t streamable -p 3033`。Mermaid 转换只改变展示，不会自动启用或启动图表 MCP；若使用其他 MCP 地址，保留自己的地址。
+
+图表工具可用时，排名、对比、趋势问题默认把图表写入计划（用户明确要求纯文字/表格除外），确认后基于真实 queryId 生成；工具失败必须在最终答复说明，不能把图表交付标为完成。本机忽略提交的 `application-local.yml` 可以将 `qiqi.chart.enabled` 默认设为 true，但仓库默认仍为 false，新环境必须显式开启。启动后若只有表格，先看执行记录是否有成功的 `generate_chart`，再排查展示，不能把“没有生成图表”当作 Mermaid 渲染故障。
 
 ### 统一查询结果与可视化探索
 

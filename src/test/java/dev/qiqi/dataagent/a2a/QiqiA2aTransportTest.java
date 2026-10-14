@@ -120,7 +120,7 @@ class QiqiA2aTransportTest {
         JsonNode metadata = pause.path("status").path("message").path("metadata");
         if (!metadata.has("_agentscope_handoff_id")) metadata = pause.path("metadata");
         assertThat(metadata.path("_agentscope_pending_tools").get(0).path("prompt").asText())
-                .contains("销售分析", "收入", "sales", "销售趋势", "按月比较", "趋势图", "折线图");
+                .contains("销售分析", "收入", "sales", "销售趋势", "按月比较", "趋势图", "折线图", "\n\n", "\n- ");
         java.nio.file.Files.writeString(java.nio.file.Path.of("target/a2a-plan-handoff.json"), pause.toString());
         String task = pause.path("taskId").asText();
         String context = pause.path("contextId").asText();

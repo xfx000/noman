@@ -25,7 +25,7 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.*;
 
 @Configuration(proxyBeanMethods = false)
-@EnableConfigurationProperties(QiqiA2aProperties.class)
+@EnableConfigurationProperties({QiqiA2aProperties.class, QiqiA2aIdentityProperties.class})
 @ConditionalOnProperty(name = "qiqi.a2a.enabled", havingValue = "true")
 public class QiqiA2aConfiguration {
     @Bean @ConditionalOnMissingBean(WatVerifier.class)
@@ -34,15 +34,19 @@ public class QiqiA2aConfiguration {
             throw new IllegalArgumentException("A2A requires WAT verification and an explicit caller allowlist");
         return new IdentityServiceWatVerifier(config.wat(), config.nacos(), json);
     }
-    @Bean A2aAuthResolver a2aAuthResolver(WatVerifier verifier, IdentityService identities, QiqiA2aProperties config) {
-        return new QiqiA2aAuthResolver(verifier, identities, config.wat());
+
+    @Bean A2aAuthResolver a2aAuthResolver(WatVerifier verifier, IdentityService identities, QiqiA2aProperties config,
+                                      QiqiA2aIdentityProperties provisioning) {
+        return new QiqiA2aAuthResolver(verifier, identities, config.wat(), provisioning);
     }
+
     @Bean QiqiA2aRunner qiqiA2aRunner(DataAgentFactory factory, IdentityService identities, AnalysisPlanGate plans,
             RunCoordinator coordinator, RunTraceStore traces, AgentEventMapper mapper, CreativeFeature creative,
             WebSearchProperties webSearch, LocalWorkspace workspace,
             @Value("${qiqi.model.run-timeout:10m}") Duration timeout, dev.qiqi.dataagent.files.CsvFiles files) {
         return new QiqiA2aRunner(factory, identities, plans, coordinator, traces, mapper, creative, webSearch, workspace, timeout, files);
     }
+
     @Bean AgentScopeA2aServer qiqiA2aServer(QiqiA2aProperties config, QiqiA2aRunner runner, A2aAuthResolver auth,
             ObjectProvider<io.agentscope.core.nacos.a2a.registry.NacosAgentRegistry> registry) {
         URI uri = URI.create(config.publicUrl());
@@ -52,7 +56,7 @@ public class QiqiA2aConfiguration {
             throw new IllegalArgumentException("qiqi.a2a.public-url must be an absolute http(s) URL ending in /a2a");
         var card = new ConfigurableAgentCard.Builder().name(config.name()).description(runner.getAgentDescription())
                 .url(uri.toString()).version("0.1.0").defaultInputModes(QiqiA2aAttachments.INPUT_MODES)
-                .defaultOutputModes(List.of("text/plain", "application/json"))
+                .defaultOutputModes(List.of("text/plain", "text/markdown", "application/json"))
                 .securitySchemes(Map.of("wat", HTTPAuthSecurityScheme.builder().scheme("bearer").bearerFormat("WAT").build()))
                 .security(List.of(Map.of("wat", List.of())))
                 .skills(List.of(AgentSkill.builder().id("data-analysis").name("业务数据分析")

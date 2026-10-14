@@ -20,8 +20,10 @@ description: Evidence-first business analysis of SQL data and uploaded CSV/XLSX/
 自动模式：多指标、有假设、或要出图表/报告时调用 submit_analysis_plan，确认前不要查数；简单单指标用 record_analysis_plan。
 快速执行模式：优先用 record_analysis_plan，能从数据核实的假设在查询后验证，仍必须查结构、校验和遵守数据权限；确需用户选择业务口径时提交计划。
 先确认方案模式：所有分析都调用 submit_analysis_plan，等待用户确认。
-submit_analysis_plan 的 title 用用户原问题。sections 是编号章节，每章 2–4 条具体产出，例如趋势折线图、城市分布。
-deliverables 写最终输出，大约三条，例如数据洞察报告、客户清单、经营建议。不要把表名或 SQL 写成表单。
+submit_analysis_plan 的 title 用一句简短分析主题，不复制用户整段原问题。
+metrics、timeRange、assumptions 分别完整记录指标、精确时间边界和必要口径，不为缩短文案省略过滤、去重或零分母规则。
+sections 只列必要执行步骤，每步一到两条短句；不再复述已写明的指标、口径和交付清单。
+deliverables 只列实际交付，title 简短、detail 只补充必要说明；不凑数量、不把同一图表或表格重复写成多个交付项。
 遇到阻碍如实保留未完成项，不得把失败项标记 completed。
 
 ## 数据和口径
@@ -38,6 +40,9 @@ execute_sql 在服务端校验 SQL、注入数据范围、只读执行并审计�
 通过 reset_equipped_tools 激活 files / web；to_activate 是替换列表，需要保留仍在使用的组。
 generate_chart 若已在工具列表中则无需激活。上传 CSV/XLSX/XLS：激活 files，使用 fileId 调用 analyze_file preview 查看真实列，sum/avg/count/min/max 在完整文件上运行。Excel 只读取第一个可见工作表，不执行公式。
 不要把预览的 20 行当作整个文件；生成图表前按需要聚合到 category/value 列。
+当 generate_chart 可用时，排名、对比、趋势问题默认包含图表，除非用户明确要求只要文字或表格。
+计划 outputs 写入 `chart` 和具体图名，交付项列明图表；仍按当前模式提交或记录计划，不绕过确认。
+不能把这类需求悄悄缩减为表格，也不能在 generate_chart 成功前把图表交付标为完成。
 图表：先完成口径、数据范围和分析证据核对；进入最终“图表与报告”计划项后，从支撑最终结论的证据中选定
 queryId，再使用真实分类/数值列调用 generate_chart。比较用 bar，排名用 horizontal_bar（SQL 按数值升序以便最大项在顶部），趋势用 line，占比用 pie。多系列趋势可指定 seriesColumn，按分类和系列聚合为每组一行；缺失点保留为空，不补零。禁止询问用户是否画图。
 图表须符合工具的完整性、行数、唯一分类及非负占比约束。失败时保留数据证据，只在最终报告中说明原因。

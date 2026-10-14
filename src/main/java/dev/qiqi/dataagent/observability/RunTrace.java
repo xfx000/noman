@@ -23,6 +23,7 @@ public final class RunTrace {
     private String status = "RUNNING";
     private String errorCode;
     private Long durationMs;
+    private Instant endedAt;
     private boolean agentEnded;
     private final ExecutionJournal execution;
     private boolean hasUsage;
@@ -59,7 +60,7 @@ public final class RunTrace {
                 model ? "model" : safe(data.get("toolCallName"))));
         if (op.durationMs != null) return; // duplicated end events must not double-count usage
         if (type.equals("TOOL_RESULT_START") || type.equals("MODEL_CALL_START")) {
-            op.started = System.nanoTime(); op.status = "RUNNING";
+            op.started = System.nanoTime(); op.startedAt = Instant.now(); op.status = "RUNNING";
         }
         if (type.equals("TOOL_RESULT_END") || type.equals("MODEL_CALL_END")) {
             String resultState = String.valueOf(data.getOrDefault("state", "success"));
@@ -70,10 +71,14 @@ public final class RunTrace {
                     op.errorCode = code;
             }
             op.durationMs = elapsed(op.started);
+            op.endedAt = Instant.now();
             if (model && data.get("usage") instanceof Map<?, ?> usage) {
                 hasUsage = true;
-                inputTokens += tokens(usage.get("inputTokens")); outputTokens += tokens(usage.get("outputTokens"));
-                cachedTokens += tokens(usage.get("cachedTokens"));
+                op.inputTokens = tokens(usage.get("inputTokens"));
+                op.outputTokens = tokens(usage.get("outputTokens"));
+                op.cachedTokens = tokens(usage.get("cachedTokens"));
+                inputTokens += op.inputTokens; outputTokens += op.outputTokens;
+                cachedTokens += op.cachedTokens;
             }
         }
     }
@@ -103,8 +108,9 @@ public final class RunTrace {
         execution.finish(terminal, errorCode);
         operations.values().stream().filter(op -> op.durationMs == null).forEach(op -> {
             op.status = terminal.equals("CANCELLED") ? "CANCELLED" : "INCOMPLETE";
-            op.errorCode = errorCode; op.durationMs = elapsed(op.started);
+            op.errorCode = errorCode; op.durationMs = elapsed(op.started); op.endedAt = Instant.now();
         });
+        endedAt = Instant.now();
         log.info("qiqi_run runId={} userId={} status={} durationMs={} operations={} errorCode={}",
                 id, owner, status, durationMs, operations.size(), errorCode);
     }
@@ -115,6 +121,13 @@ public final class RunTrace {
                 operations.values().stream().map(op -> new OperationView(op.id, op.kind, op.name, op.status,
                         op.durationMs == null ? elapsed(op.started) : op.durationMs, op.errorCode)).toList());
     }
+    synchronized Telemetry telemetry() {
+        return new Telemetry(id, conversationId.startsWith("a2a-") ? "a2a" : "web", online,
+                status, errorCode, startedAt, endedAt == null ? Instant.now() : endedAt,
+                operations.values().stream().map(op -> new TelemetryOperation(op.kind, op.name, op.status,
+                        op.errorCode, op.startedAt, op.endedAt == null ? Instant.now() : op.endedAt,
+                        op.inputTokens, op.outputTokens, op.cachedTokens)).toList());
+    }
     private static long elapsed(long start) { return Math.max(0, (System.nanoTime() - start) / 1_000_000); }
     private static long tokens(Object value) { return value instanceof Number n ? Math.max(0, n.longValue()) : 0; }
     private static String safe(Object raw) {
@@ -124,10 +137,17 @@ public final class RunTrace {
     private static final class Operation {
         final String id, kind, name;
         long started = System.nanoTime();
+        Instant startedAt = Instant.now(), endedAt;
         String status = "QUEUED", errorCode;
         Long durationMs;
+        long inputTokens, outputTokens, cachedTokens;
         Operation(String id, String kind, String name) { this.id = id; this.kind = kind; this.name = name; }
     }
+    record Telemetry(String runId, String source, boolean online, String status, String errorCode,
+                     Instant startedAt, Instant endedAt, List<TelemetryOperation> operations) {}
+    record TelemetryOperation(String kind, String name, String status, String errorCode,
+                              Instant startedAt, Instant endedAt, long inputTokens, long outputTokens,
+                              long cachedTokens) {}
     public record Usage(long inputTokens, long outputTokens, long cachedTokens) {}
     public record OperationView(String id, String kind, String name, String status, long durationMs, String errorCode) {}
     public record Snapshot(String runId, String conversationId, boolean online, String status, String startedAt,

@@ -6,10 +6,10 @@ import com.fasterxml.jackson.databind.node.*;
 import java.util.regex.Pattern;
 
 /** Bounded display projection; raw fragmented arguments are never published or persisted. */
-final class DisplaySanitizer {
+public final class DisplaySanitizer {
     static final ObjectMapper JSON = new ObjectMapper().enable(com.fasterxml.jackson.databind.DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
     private static final Pattern SECRET = Pattern.compile("(?i).*(password|passwd|secret|token|api.?key|authorization|cookie|credential|email|phone|mobile).*");
-    static String text(String text) {
+    public static String text(String text) {
         if (text == null) return "";
         return text.replaceAll("(?i)Bearer\\s+[^\\s\"<>]+", "Bearer [redacted]")
                 .replaceAll("\\bsk-[A-Za-z0-9_-]{8,}", "[redacted]")

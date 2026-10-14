@@ -14,7 +14,7 @@ class QiqiA2aAuthResolverTest {
     final IdentityService identities = mock(IdentityService.class);
     final WatVerifier verifier = mock(WatVerifier.class);
     final QiqiA2aAuthResolver resolver = new QiqiA2aAuthResolver(verifier, identities,
-            new QiqiA2aProperties.Wat("", "", "", Set.of("fsb-agent"), Map.of()));
+            new QiqiA2aProperties.Wat("https://identity.test", "", "", Set.of("fsb-agent"), Map.of()));
 
     @Test void rejectsMissingCredentialBeforeConsultingBusinessIdentity() {
         assertThatThrownBy(() -> resolver.resolve(new A2aAuthRequest(Map.of(), Map.of(), Map.of())))
@@ -28,7 +28,7 @@ class QiqiA2aAuthResolverTest {
         var result = resolver.resolve(new A2aAuthRequest(Map.of("Authorization", "Bearer opaque-wat"),
                 Map.of("userId", "admin"), Map.of("userId", "admin")));
         assertThat(result.getUserId()).isEqualTo("2");
-        assertThat(result.getPrincipal().getUsername()).isEqualTo("fsb-agent");
+        assertThat(result.getPrincipal().getUsername()).startsWith("wat-user:").isNotEqualTo("fsb-agent");
         assertThat(result.isDelegated()).isTrue();
         verify(identities, never()).findActiveByUsername("admin");
     }
@@ -49,7 +49,8 @@ class QiqiA2aAuthResolverTest {
 
     @Test void explicitlyConfiguredCallerWildcardMapsOnlyThatCallerToAdmin() {
         var scoped = new QiqiA2aAuthResolver(verifier, identities,
-                new QiqiA2aProperties.Wat("", "", "", Set.of("fsb:0"), Map.of("fsb:0:*", "admin")));
+                new QiqiA2aProperties.Wat("https://identity.test", "", "", Set.of("fsb:0"), Map.of("fsb:0:*", "admin")),
+                new QiqiA2aIdentityProperties(Set.of(), "legacy-test"));
         when(verifier.verify("valid-wat")).thenReturn(new WatVerifier.VerifiedIdentity("fsb:0", "enterprise-user"));
         when(identities.findActiveByUsername("admin"))
                 .thenReturn(Optional.of(new UserIdentity(1, "admin", "Admin", "ALL", null)));
@@ -65,8 +66,9 @@ class QiqiA2aAuthResolverTest {
 
     @Test void explicitUserMappingOverridesCallerWildcard() {
         var scoped = new QiqiA2aAuthResolver(verifier, identities,
-                new QiqiA2aProperties.Wat("", "", "", Set.of("fsb:0"),
-                        Map.of("fsb:0:*", "admin", "enterprise-user", "alice")));
+                new QiqiA2aProperties.Wat("https://identity.test", "", "", Set.of("fsb:0"),
+                        Map.of("fsb:0:*", "admin", "enterprise-user", "alice")),
+                new QiqiA2aIdentityProperties(Set.of(), "legacy-test"));
         when(verifier.verify("valid-wat")).thenReturn(new WatVerifier.VerifiedIdentity("fsb:0", "enterprise-user"));
         when(identities.findActiveByUsername("alice"))
                 .thenReturn(Optional.of(new UserIdentity(2, "alice", "Alice", "DEPARTMENT", 10L)));

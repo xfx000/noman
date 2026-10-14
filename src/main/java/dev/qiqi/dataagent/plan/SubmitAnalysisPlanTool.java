@@ -25,8 +25,10 @@ public class SubmitAnalysisPlanTool extends ToolBase {
         super(ToolBase.builder().name(NAME)
                 .description("提交分析计划并等待用户确认。用户确认前不要查数。"
                         + "指标多于一个、有待用户认可的假设、或要出图表/报告时必须用这个工具。"
-                        + "title 用用户原问题。sections 是编号章节，每章 2 到 4 条具体产出。"
-                        + "deliverables 是最终输出，大约三条，每条有 title 和 detail。"
+                        + "title 用一句简短分析主题，不复制用户整段原问题。"
+                        + "metrics、timeRange、assumptions 分别完整记录指标、时间边界和必要口径。"
+                        + "sections 只写必要执行步骤，每步一到两条短句，不重复上述指标、口径或交付清单。"
+                        + "deliverables 只列实际交付，每条有简短 title 和必要 detail，不凑数量、不重复同一产物。"
                         + "用户要求修改后，按反馈重写并再次调用本工具。")
                 .inputSchema(schema()));
         this.gate = gate;

@@ -52,9 +52,17 @@ public class ChatController {
     private final dev.qiqi.dataagent.agent.RunCoordinator coordinator;
     private final AnalysisPlanGate plans;
     private final Duration runTimeout;
+    private final boolean a2aEnabled;
 
     public ChatController(DataAgentService agent, CreativeFeature creative, IdentityService identities, AgentEventMapper eventMapper, ChartProperties charts, WebSearchProperties webSearch, RunTraceStore traces, dev.qiqi.dataagent.agent.RunCoordinator coordinator, AnalysisPlanGate plans,
-                          @org.springframework.beans.factory.annotation.Value("${qiqi.model.run-timeout:10m}") Duration runTimeout) {
+                          Duration runTimeout) {
+        this(agent, creative, identities, eventMapper, charts, webSearch, traces, coordinator, plans, runTimeout, false);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public ChatController(DataAgentService agent, CreativeFeature creative, IdentityService identities, AgentEventMapper eventMapper, ChartProperties charts, WebSearchProperties webSearch, RunTraceStore traces, dev.qiqi.dataagent.agent.RunCoordinator coordinator, AnalysisPlanGate plans,
+                          @org.springframework.beans.factory.annotation.Value("${qiqi.model.run-timeout:10m}") Duration runTimeout,
+                          @org.springframework.beans.factory.annotation.Value("${qiqi.a2a.enabled:false}") boolean a2aEnabled) {
         this.agent = agent;
         this.creative = creative;
         this.identities = identities;
@@ -67,6 +75,7 @@ public class ChatController {
         if (runTimeout.isNegative() || runTimeout.isZero() || runTimeout.compareTo(Duration.ofMinutes(30)) > 0)
             throw new IllegalArgumentException("run-timeout must be positive and at most 30 minutes");
         this.runTimeout = runTimeout;
+        this.a2aEnabled = a2aEnabled;
     }
 
     @PostMapping(value = "/chat/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
@@ -216,12 +225,25 @@ public class ChatController {
     }
 
     @GetMapping("/meta")
-    public Map<String, Object> meta() {
-        List<Map<String, Object>> users = identities.listDemoUsers().stream().map(user -> Map.<String, Object>of(
-                "username", user.username(), "displayName", user.displayName(),
-                "dataScope", user.dataScope(), "departmentId", user.departmentId() == null ? "" : user.departmentId())).toList();
-        return Map.of("name", "Qiqi DataAgent", "modelConfigured", agent.modelConfigured(), "demoUsers", users,
-                "chartEnabled", charts.enabled(), "webSearchEnabled", webSearch.configured(), "toolDiscoveryEnabled", true, "workspaceEnabled", true, "executionEnabled", true);
+    public Map<String, Object> meta(@RequestHeader(value = "X-Qiqi-User", required = false) String username) {
+        Map<String, Object> metadata = new HashMap<>(Map.of("name", "Qiqi DataAgent", "modelConfigured", agent.modelConfigured(),
+                "chartEnabled", charts.enabled(), "webSearchEnabled", webSearch.configured(), "toolDiscoveryEnabled", true, "workspaceEnabled", true, "executionEnabled", true));
+        metadata.put("demoUserSelectionEnabled", !a2aEnabled);
+        if (a2aEnabled) {
+            // The A2A API filter verifies WAT and replaces this header before routing to this controller.
+            UserIdentity user = identities.findActiveByUsername(username)
+                    .orElseThrow(() -> new SecurityException("Unknown or inactive authenticated user"));
+            metadata.put("currentUser", publicIdentity(user));
+            metadata.put("demoUsers", List.of(publicIdentity(user)));
+        } else {
+            metadata.put("demoUsers", identities.listDemoUsers().stream().map(ChatController::publicIdentity).toList());
+        }
+        return metadata;
+    }
+
+    private static Map<String, Object> publicIdentity(UserIdentity user) {
+        return Map.of("username", user.username(), "displayName", user.displayName(),
+                "dataScope", user.dataScope(), "departmentId", user.departmentId() == null ? "" : user.departmentId());
     }
 
 }

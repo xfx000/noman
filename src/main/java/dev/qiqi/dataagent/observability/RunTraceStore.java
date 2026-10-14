@@ -15,9 +15,14 @@ import java.util.Map;
 public class RunTraceStore {
     private static final Logger log = LoggerFactory.getLogger(RunTraceStore.class);
     private dev.qiqi.dataagent.storage.LocalWorkspace workspace;
+    private LangfuseRunExporter langfuse;
     public RunTraceStore() {}
-    @org.springframework.beans.factory.annotation.Autowired
     public RunTraceStore(dev.qiqi.dataagent.storage.LocalWorkspace workspace) { this.workspace = workspace; }
+    @org.springframework.beans.factory.annotation.Autowired
+    public RunTraceStore(dev.qiqi.dataagent.storage.LocalWorkspace workspace, LangfuseRunExporter langfuse) {
+        this.workspace = workspace;
+        this.langfuse = langfuse;
+    }
     private final Map<String, RunTrace> traces = new LinkedHashMap<>();
     public synchronized RunTrace start(long owner, String conversationId, boolean online) {
         purge();
@@ -54,13 +59,15 @@ public class RunTraceStore {
         return saved.status().equals("RUNNING") ? ExecutionJournal.interrupted(saved) : saved;
     }
     public synchronized void persist(RunTrace trace) {
-        if (workspace == null) return;
-        try {
-            workspace.write(Long.toString(trace.owner()), "executions", trace.id(), trace.execution().snapshot());
-            workspace.write(Long.toString(trace.owner()), "runs", trace.id(), trace.snapshot());
-        } catch (RuntimeException error) {
-            log.warn("Unable to persist run {} for user {}: {}", trace.id(), trace.owner(), error.toString());
+        if (workspace != null) {
+            try {
+                workspace.write(Long.toString(trace.owner()), "executions", trace.id(), trace.execution().snapshot());
+                workspace.write(Long.toString(trace.owner()), "runs", trace.id(), trace.snapshot());
+            } catch (RuntimeException error) {
+                log.warn("Unable to persist run {} for user {}: {}", trace.id(), trace.owner(), error.toString());
+            }
         }
+        if (langfuse != null) langfuse.publish(trace);
     }
     private void purge() {
         Instant cutoff = Instant.now().minus(Duration.ofHours(1));

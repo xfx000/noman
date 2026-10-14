@@ -36,7 +36,6 @@ final class QiqiA2aRunner implements AgentRunner {
     private final Duration timeout;
     private final QiqiA2aAttachments attachments;
     private final Map<String, RunCoordinator.Handle> running = new ConcurrentHashMap<>();
-    private final QiqiA2aEventProjection projection = new QiqiA2aEventProjection();
 
     QiqiA2aRunner(DataAgentFactory factory, IdentityService identities, AnalysisPlanGate plans,
                   RunCoordinator coordinator, RunTraceStore traces, AgentEventMapper mapper,
@@ -70,6 +69,8 @@ final class QiqiA2aRunner implements AgentRunner {
             String conversation = "a2a-" + LocalWorkspace.key(auth.principal().getUsername()) + "-" + options.getSessionId();
             String session = LocalWorkspace.key(conversation);
             String user = Long.toString(identity.id());
+            // Presentation state belongs to this subscription, never to the shared runner.
+            var projection = new QiqiA2aEventProjection(new dev.qiqi.dataagent.chart.ChartArtifactStore(workspace), user);
             boolean resume = messages.stream().anyMatch(m -> m.getMetadata() != null
                     && m.getMetadata().containsKey(Msg.METADATA_CONFIRM_RESULTS));
             TurnSettings settings = resume

@@ -55,14 +55,14 @@ class QiqiA2aRunnerTest {
                 new ToolCallStartEvent("r", "call", "lookup"),
                 new ToolCallDeltaEvent("r", "call", "lookup", "{\"token\":\"private-key\"}"),
                 new ToolCallEndEvent("r", "call", "lookup"),
-                new ToolResultTextDeltaEvent("r", "call", "lookup", "42"),
+                new ToolResultTextDeltaEvent("r", "call", "lookup", "private-tool-body-42"),
                 new ToolResultEndEvent("r", "call", "lookup", ToolResultState.SUCCESS),
                 new TextBlockDeltaEvent("r", "answer", "公开结论"),
                 new AgentResultEvent(new AssistantMessage("公开结论")), new AgentEndEvent("r")));
         var output = runner.streamEvents(List.of(new UserMessage("query")), options("t1", "fsb")).collectList().block();
         String wire = new ObjectMapper().writeValueAsString(output);
-        assertThat(wire).contains("公开结论", "qiqi.execution.v1", "redacted", "42", "SUCCEEDED")
-                .doesNotContain("private reasoning", "private-key");
+        assertThat(wire).contains("公开结论", "tool_use", "tool_result", "_agentscope_tool_result_state", "success")
+                .doesNotContain("private reasoning", "private-key", "private-tool-body-42", "qiqi.execution.v1", "qiqi-progress");
         var context = ArgumentCaptor.forClass(RuntimeContext.class);
         verify(agent).streamEvents(anyList(), context.capture());
         assertThat(context.getValue().getUserId()).isEqualTo("2");

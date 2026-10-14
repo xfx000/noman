@@ -29,7 +29,14 @@ class ApplicationSmokeTest {
     void unknownIdentityIsRejectedBeforeAgentExecution() {
         client.post().uri("/api/chat/stream").header("X-Qiqi-User", "unknown")
                 .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
-                .bodyValue("{\"query\":\"hello\"}").exchange().expectStatus().isUnauthorized();
+                .bodyValue("{\"query\":\"hello\"}").exchange().expectStatus().isForbidden();
+    }
+
+    @Test void demoModeCannotSelectExternalIdentitiesOrAmbiguousHeaders() {
+        client.get().uri("/api/history").header("X-Qiqi-User", "ext_existing")
+                .exchange().expectStatus().isForbidden();
+        client.get().uri("/api/meta").header("X-Qiqi-User", "admin", "alice")
+                .exchange().expectStatus().isForbidden();
     }
     @Test void onlineRequiresConfigurationAndRunDetailsAreOwnerScoped() {
         client.post().uri("/api/chat/stream").header("X-Qiqi-User", "admin")
