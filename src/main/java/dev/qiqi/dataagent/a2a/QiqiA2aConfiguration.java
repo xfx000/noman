@@ -56,7 +56,7 @@ public class QiqiA2aConfiguration {
             throw new IllegalArgumentException("qiqi.a2a.public-url must be an absolute http(s) URL ending in /a2a");
         var card = new ConfigurableAgentCard.Builder().name(config.name()).description(runner.getAgentDescription())
                 .url(uri.toString()).version("0.1.0").defaultInputModes(QiqiA2aAttachments.INPUT_MODES)
-                .defaultOutputModes(List.of("text/plain", "text/markdown", "application/json"))
+                .defaultOutputModes(List.of("text/plain", "text/markdown", "application/json", QiqiA2aA2uiBridge.MEDIA_TYPE))
                 .securitySchemes(Map.of("wat", HTTPAuthSecurityScheme.builder().scheme("bearer").bearerFormat("WAT").build()))
                 .security(List.of(Map.of("wat", List.of())))
                 .skills(List.of(AgentSkill.builder().id("data-analysis").name("业务数据分析")

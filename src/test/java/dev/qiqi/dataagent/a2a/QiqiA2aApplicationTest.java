@@ -41,6 +41,7 @@ class QiqiA2aApplicationTest {
         client.get().uri("/.well-known/agent-card.json").exchange().expectStatus().isOk()
                 .expectBody().jsonPath("$.name").isEqualTo("qiqi-data-agent")
                 .jsonPath("$.supportedInterfaces[0].protocolVersion").isEqualTo("1.0")
+                .jsonPath("$.defaultOutputModes[3]").isEqualTo("application/a2ui+json")
                 .jsonPath("$.securitySchemes.wat.httpAuthSecurityScheme.scheme").isEqualTo("bearer");
     }
     @Test void actualApplicationRejectsDemoHeaderWhenA2aIsEnabled() {

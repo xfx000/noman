@@ -11,6 +11,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
 
@@ -39,12 +40,15 @@ final class QiqiA2aEventProjection {
             String answer = result.getResult().getTextContent();
             // The SDK emits the final artifact with append=false. Keep the report complete on the wire and in history.
             var execution = trace.execution().snapshot();
-            String report = report(answer == null ? "" : answer, execution);
-            Map<String, Object> metadata = Map.of();
+            var presentation = report(answer == null ? "" : answer, execution);
+            String report = presentation.text();
+            Map<String, Object> metadata = new LinkedHashMap<>();
             if (hasCompletedAnalysis(answer, execution)) {
                 if (report.getBytes(StandardCharsets.UTF_8).length <= QiqiA2aReportBridge.MAX_BYTES)
-                    metadata = QiqiA2aReportBridge.metadata(report);
+                    metadata.putAll(QiqiA2aReportBridge.metadata(report));
                 else report += "\n\n" + QiqiA2aReportBridge.TOO_LARGE;
+                if (!presentation.operations().isEmpty())
+                    metadata.putAll(QiqiA2aA2uiBridge.metadata(QiqiA2aChartA2ui.payload(presentation.operations())));
             }
             List<ContentBlock> content = new ArrayList<>(tools.snapshot());
             content.add(TextBlock.builder().text(report).build());
@@ -71,20 +75,31 @@ final class QiqiA2aEventProjection {
                         && Set.of("execute_sql", "analyze_file", "generate_chart").contains(tool.name()));
     }
 
-    private String report(String answer, ExecutionJournal.Snapshot execution) {
+    private Presentation report(String answer, ExecutionJournal.Snapshot execution) {
         StringBuilder text = new StringBuilder(answer.strip());
+        List<Map<String, Object>> operations = new ArrayList<>();
         Set<String> rendered = new HashSet<>();
         for (var chart : execution.charts()) {
             String id = chart.path("id").asText();
             if (id.isBlank() || !rendered.add(id)) continue;
             try {
                 // The display snapshot caps arrays at 30 entries; use the complete, owner-scoped stored artifact.
-                text.append(QiqiA2aChartMarkdown.render(charts.require(owner, id)));
+                var artifact = charts.require(owner, id);
+                text.append(QiqiA2aChartMarkdown.render(artifact));
+                try {
+                    var candidate = new ArrayList<>(operations);
+                    candidate.addAll(QiqiA2aChartA2ui.operations(artifact));
+                    QiqiA2aChartA2ui.payload(candidate);
+                    operations = candidate;
+                } catch (IllegalArgumentException unsupported) {
+                    text.append("\n\n内嵌图表未生成：").append(unsupported.getMessage()).append("。完整数据见报告。\n");
+                }
             } catch (RuntimeException error) {
                 text.append("\n\n图表暂无法展示，已有分析结论仍可使用。查询证据：")
                         .append(QiqiA2aMarkdown.inline(chart.path("queryId").asText()));
             }
         }
-        return text.toString().strip();
+        return new Presentation(text.toString().strip(), List.copyOf(operations));
     }
+    private record Presentation(String text, List<Map<String, Object>> operations) {}
 }

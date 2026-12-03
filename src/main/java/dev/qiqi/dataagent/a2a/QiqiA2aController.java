@@ -47,7 +47,7 @@ public class QiqiA2aController {
         // WAT lookup and the SDK's blocking JSON-RPC handler must not run on the Netty event loop.
         return Mono.fromCallable(() -> {
             var transport = server.getTransportWrapper("JSONRPC", JsonRpcTransportWrapper.class);
-            String normalized = QiqiA2aFileBridge.normalize(QiqiA2aReportBridge.inbound(body));
+            String normalized = QiqiA2aFileBridge.normalize(QiqiA2aReportBridge.inbound(QiqiA2aA2uiBridge.inbound(body)));
             var prepared = transport.prepareRequest(normalized, headers, Map.of());
             if (!prepared.isReady()) return jsonResponse(prepared.getProtocolErrorResponse());
             var auth = server.getAuthResolver().resolve(prepared.toAuthRequest());
@@ -80,6 +80,7 @@ public class QiqiA2aController {
         catch (JsonProcessingException error) { throw new IllegalStateException("Unable to encode A2A response"); }
     }
     private String reportOutput(String wire) {
-        return reportFilesEnabled ? QiqiA2aReportBridge.outbound(wire) : QiqiA2aReportBridge.inbound(wire);
+        String report = reportFilesEnabled ? QiqiA2aReportBridge.outbound(wire) : QiqiA2aReportBridge.inbound(wire);
+        return QiqiA2aA2uiBridge.outbound(report);
     }
 }
